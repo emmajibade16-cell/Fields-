@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tournament Registration</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.23.0/firebase-app-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.23.0/firebase-database-compat.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Teko:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background:#0B0E14; color:#E8ECF1; font-family:'Inter', sans-serif; padding-bottom:60px; }
+  .display { font-family:'Teko', sans-serif; letter-spacing:0.01em; }
+  .wrap { max-width:520px; margin:0 auto; padding:0 20px; }
+  input[type=text], input[type=tel] {
+    width:100%; padding:13px 14px; border-radius:10px; border:1px solid #2A3142;
+    background:#131826; color:#E8ECF1; font-size:15px; font-family:inherit;
+  }
+  input:focus { outline:none; border-color:#C8FF4D; box-shadow:0 0 0 3px rgba(200,255,77,0.12); }
+  label { display:block; font-size:12px; color:#9CA3AF; font-weight:600; letter-spacing:0.03em; margin-bottom:6px; text-transform:uppercase; }
+  button { font-family:inherit; cursor:pointer; }
+  .field { margin-bottom:18px; }
+</style>
+</head>
+<body>
+
+<div class="wrap" style="padding-top:36px;">
+  <div style="font-size:11px; letter-spacing:0.18em; color:#6B7280; font-weight:600; margin-bottom:8px;">
+    24 SPOTS · GROUPS OF 3 → ROUND OF 16
+  </div>
+  <div class="display" style="font-size:40px; font-weight:700; line-height:1; margin-bottom:6px;">
+    TOURNAMENT <span style="color:#C8FF4D;">REGISTRATION</span>
+  </div>
+  <div style="font-size:13px; color:#9CA3AF; margin-bottom:28px;">
+    Fill this in to enter. Entry fee is ₦500 — payment details will be dropped in the group chat.
+  </div>
+
+  <div id="formCard" style="background:#131826; border:1px solid #1E2433; border-radius:14px; padding:22px;">
+    <div class="field">
+      <label>WhatsApp Number</label>
+      <input type="tel" id="waNumber" placeholder="e.g. 080XXXXXXXX">
+    </div>
+    <div class="field">
+      <label>Full Name</label>
+      <input type="text" id="fullName" placeholder="Your full name">
+    </div>
+    <div class="field">
+      <label>eFootball Account Name</label>
+      <input type="text" id="efootballName" placeholder="Your in-game username">
+    </div>
+    <div class="field" style="display:flex; align-items:flex-start; gap:10px; margin-bottom:22px;">
+      <input type="checkbox" id="agree" style="margin-top:3px; width:18px; height:18px; accent-color:#C8FF4D; flex-shrink:0;">
+      <label for="agree" style="text-transform:none; font-weight:400; color:#E8ECF1; font-size:13px; letter-spacing:normal;">
+        I agree to pay the ₦500 entry fee and abide by all tournament rules.
+      </label>
+    </div>
+    <div id="formError" style="font-size:12.5px; color:#FF6B4D; margin-bottom:12px; min-height:16px;"></div>
+    <button id="submitBtn" style="width:100%; padding:14px; border-radius:10px; border:none; background:#C8FF4D; color:#0B0E14; font-weight:700; font-size:14px;">
+      Submit Registration
+    </button>
+  </div>
+
+  <div id="successCard" style="display:none; text-align:center; background:#131826; border:1px solid #1E2433; border-radius:14px; padding:36px 22px;">
+    <div style="font-size:32px; margin-bottom:10px;">✅</div>
+    <div class="display" style="font-size:22px; font-weight:700; margin-bottom:8px;">YOU'RE IN</div>
+    <div style="font-size:13px; color:#9CA3AF;">Your registration has been received. Check the group chat for payment details to confirm your spot.</div>
+  </div>
+
+  <div style="text-align:right; margin-top:20px;">
+    <button id="adminToggle" style="background:none; border:none; color:#4B5563; font-size:11px; text-decoration:underline;">Admin view</button>
+  </div>
+
+  <div id="adminSection" style="display:none; margin-top:14px;">
+    <div id="adminLocked" style="text-align:center; padding:24px; background:#131826; border:1px solid #1E2433; border-radius:12px;">
+      <input type="text" id="adminPin" placeholder="Enter admin password" style="margin-bottom:10px;">
+      <button id="adminUnlock" style="width:100%; padding:12px; border-radius:9px; border:none; background:#4DE8FF; color:#0B0E14; font-weight:700; font-size:13px;">Unlock</button>
+      <div id="adminError" style="font-size:12px; color:#FF6B4D; margin-top:8px;"></div>
+    </div>
+    <div id="adminList" style="display:none;"></div>
+  </div>
+</div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDYHs66HhvOn84FTVIe9Qf0GYRtlUlzoR0",
+  authDomain: "tournament-3494e.firebaseapp.com",
+  databaseURL: "https://tournament-3494e-default-rtdb.firebaseio.com",
+  projectId: "tournament-3494e",
+  storageBucket: "tournament-3494e.firebasestorage.app",
+  messagingSenderId: "1066711890492",
+  appId: "1:1066711890492:web:46c586c6a171b904bd2139",
+  measurementId: "G-68K4HNFY7R"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+const regRef = db.ref("registrations");
+
+const ADMIN_PIN = "Abefe#2026!";
+
+document.getElementById("submitBtn").addEventListener("click", async () => {
+  const wa = document.getElementById("waNumber").value.trim();
+  const name = document.getElementById("fullName").value.trim();
+  const efootball = document.getElementById("efootballName").value.trim();
+  const agree = document.getElementById("agree").checked;
+  const errEl = document.getElementById("formError");
+
+  if (!wa || !name || !efootball) {
+    errEl.textContent = "Please fill in all fields.";
+    return;
+  }
+  if (!agree) {
+    errEl.textContent = "You must agree to the entry fee and rules to register.";
+    return;
+  }
+  errEl.textContent = "";
+
+  const btn = document.getElementById("submitBtn");
+  btn.disabled = true;
+  btn.textContent = "Submitting...";
+
+  try {
+    await regRef.push({
+      whatsapp: wa,
+      name: name,
+      efootball: efootball,
+      agreed: true,
+      timestamp: Date.now()
+    });
+    document.getElementById("formCard").style.display = "none";
+    document.getElementById("successCard").style.display = "block";
+  } catch (e) {
+    errEl.textContent = "Something went wrong — check your internet connection and try again.";
+    btn.disabled = false;
+    btn.textContent = "Submit Registration";
+  }
+});
+
+document.getElementById("adminToggle").addEventListener("click", () => {
+  const section = document.getElementById("adminSection");
+  section.style.display = section.style.display === "none" ? "block" : "none";
+});
+
+document.getElementById("adminUnlock").addEventListener("click", () => {
+  const entered = document.getElementById("adminPin").value;
+  const errEl = document.getElementById("adminError");
+  if (entered === ADMIN_PIN) {
+    document.getElementById("adminLocked").style.display = "none";
+    document.getElementById("adminList").style.display = "block";
+    loadAdminList();
+  } else {
+    errEl.textContent = "Wrong password.";
+  }
+});
+
+function loadAdminList(){
+  const el = document.getElementById("adminList");
+  regRef.on("value", (snap) => {
+    const data = snap.val() || {};
+    const entries = Object.values(data).sort((a,b) => a.timestamp - b.timestamp);
+
+    let html = `<div style="font-size:12px; color:#6B7280; margin-bottom:10px;">${entries.length} registered</div>`;
+    if (entries.length === 0) {
+      html += `<div style="font-size:13px; color:#4B5563; text-align:center; padding:20px;">No registrations yet.</div>`;
+    }
+    entries.forEach((e, i) => {
+      html += `<div style="background:#131826; border:1px solid #1E2433; border-radius:10px; padding:12px 14px; margin-bottom:8px;">
+        <div style="font-size:13.5px; font-weight:700; margin-bottom:4px;">${i+1}. ${escapeHtml(e.name)}</div>
+        <div style="font-size:12px; color:#9CA3AF;">📱 ${escapeHtml(e.whatsapp)} &nbsp;·&nbsp; 🎮 ${escapeHtml(e.efootball)}</div>
+      </div>`;
+    });
+    el.innerHTML = html;
+  });
+}
+
+function escapeHtml(s){
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+</script>
+</body>
+</html>
